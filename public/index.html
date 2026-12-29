@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Helium · Music Studio — Modular Monolith</title>
+  <meta name="description" content="Modular Monolith live voice- and hum-driven DAW with 3D neon tunnel visualizer, inspired by Google's Gemini Helium disco demo." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070a14'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%2322d3ee' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23e879f9'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Full-screen 3D Neon Tunnel & MIDI Highway Canvas -->
+  <canvas id="visualizer-canvas" aria-label="Wizualizer 3D Helium"></canvas>
+
+  <!-- Minimal Floating Top Transport Bar -->
+  <header id="top-bar" class="glass-bar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="brand-title">HELIUM</span>
+      <span class="brand-sub">STUDIO</span>
+    </div>
+
+    <div class="transport-group">
+      <button id="btn-play" type="button" class="btn-primary" title="Play / Pause (Shift+Space)">
+        <span id="play-icon">▶</span>
+        <span id="play-label">Play</span>
+      </button>
+
+      <label class="bpm-control" title="Tempo 50–200 BPM">
+        <input id="bpm-slider" type="range" min="50" max="200" value="122" />
+        <span id="bpm-value" class="mono">122 BPM</span>
+      </label>
+
+      <span id="key-badge" class="chip mono" title="Tonacja sesji">C minor</span>
+      <span id="section-badge" class="chip chip-accent mono" title="Aktywna sekcja">LOOP</span>
+    </div>
+
+    <div class="toolbar-actions">
+      <select id="preset-select" class="select-ghost" aria-label="Wybierz preset"></select>
+      <button id="btn-undo" type="button" class="btn-icon" title="Cofnij" disabled>↶</button>
+      <button id="btn-redo" type="button" class="btn-icon" title="Ponów" disabled>↷</button>
+      <button id="btn-toggle-stream" type="button" class="btn-ghost active" title="JSON_STREAM (J)">JSON</button>
+      <button id="btn-toggle-drawer" type="button" class="btn-ghost" title="Mikser / Loop / Architektura (L)">Studio</button>
+      <button id="btn-projection" type="button" class="btn-ghost" title="Tryb projekcji (F)">⛶</button>
+    </div>
+  </header>
+
+  <!-- Live JSON_STREAM Overlay (Helium Demo Signature!) -->
+  <aside id="json-stream-panel" class="stream-overlay" aria-label="JSON Stream telemetry">
+    <div class="stream-header">
+      <span class="mono stream-title">JSON_STREAM</span>
+      <span id="stream-mode-badge" class="mono stream-meta">offline-pl-en</span>
+    </div>
+    <div id="stream-log" class="stream-log mono"></div>
+  </aside>
+
+  <!-- Toggleable Studio Drawer (Mixer, Piano Roll, Vocals, Architecture) -->
+  <section id="studio-drawer" class="studio-drawer hidden" aria-label="Panel Studio">
+    <div class="drawer-header">
+      <div class="drawer-tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="mixer">Mikser</button>
+        <button type="button" class="tab-btn" data-tab="loop">Loop / Nuty</button>
+        <button type="button" class="tab-btn" data-tab="vocals">Wokal & Eksport</button>
+        <button type="button" class="tab-btn" data-tab="arch">Modular Monolith</button>
+      </div>
+      <button id="btn-close-drawer" type="button" class="btn-icon" aria-label="Zamknij panel">✕</button>
+    </div>
+
+    <div id="tab-mixer" class="tab-pane active">
+      <div class="mixer-actions">
+        <button id="btn-clean-mix" type="button" class="btn-ghost">Clean Mix (Sidechain)</button>
+        <button id="btn-song-mode" type="button" class="btn-ghost">Tryb Song (5 sekcji)</button>
+        <select id="midi-out-select" class="select-ghost" aria-label="Wyjście MIDI">
+          <option value="">MIDI Out: brak</option>
+        </select>
+      </div>
+      <div id="mixer-tracks" class="mixer-tracks"></div>
+    </div>
+
+    <div id="tab-loop" class="tab-pane">
+      <div class="loop-controls">
+        <div id="roll-track-tabs" class="track-pills"></div>
+        <button id="btn-clear-track" type="button" class="btn-ghost">Wyczyść ścieżkę</button>
+      </div>
+      <div id="piano-roll-container" class="piano-roll-container"></div>
+    </div>
+
+    <div id="tab-vocals" class="tab-pane">
+      <div class="vocals-grid">
+        <div class="panel-block">
+          <h3>Nagranie pętli wokalnej (V)</h3>
+          <p class="muted">Nagraj krótki wokal do pętli lub wybierz efekt przetwarzania.</p>
+          <div class="row-gap">
+            <button id="btn-record-vocal" type="button" class="btn-primary">● Nagraj 4s</button>
+            <select id="vocal-fx-select" class="select-ghost">
+              <option value="dry">Dry (czysty)</option>
+              <option value="tune">Tune to key</option>
+              <option value="harmony">Harmony (tercja)</option>
+              <option value="vocoder">Vocoder</option>
+            </select>
+          </div>
+          <p id="vocal-status" class="mono small muted">Brak nagrania wokalnego.</p>
+        </div>
+
+        <div class="panel-block">
+          <h3>Eksport i zapis sesji</h3>
+          <p class="muted">Zapisuj projekt jako JSON na serwerze lub eksportuj do DAW (.mid / .wav).</p>
+          <div class="row-gap">
+            <a id="btn-export-midi" href="/api/export/midi" class="btn-ghost">↓ Eksport MIDI (.mid)</a>
+            <button id="btn-export-wav" type="button" class="btn-ghost">↓ Render WAV (.wav)</button>
+            <button id="btn-save-session" type="button" class="btn-ghost">💾 Zapisz sesję</button>
+          </div>
+          <div id="saved-sessions-list" class="saved-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-arch" class="tab-pane">
+      <div id="arch-container" class="arch-container"></div>
+    </div>
+  </section>
+
+  <!-- Toast Status Pill (Center Stage above Dock) -->
+  <div id="status-toast" class="status-toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Live Pitch Readout during Hum Mode -->
+  <div id="hum-hud" class="hum-hud hidden mono">
+    <span class="hum-dot"></span>
+    <span id="hum-pitch-label">Słucham nucenia...</span>
+    <span id="hum-pitch-hz" class="muted">-- Hz</span>
+  </div>
+
+  <!-- Bottom Floating Invisible DAW Dock -->
+  <footer id="command-dock" class="command-dock">
+    <div id="quick-chips" class="quick-chips" aria-label="Szybkie komendy">
+      <button type="button" class="prompt-chip" data-prompt="Włącz disco 122 BPM">Disco 122</button>
+      <button type="button" class="prompt-chip" data-prompt="Zmień na organy z phaserem">Organ + phaser</button>
+      <button type="button" class="prompt-chip" data-prompt="Dodaj linię basu">Dodaj bas</button>
+      <button type="button" class="prompt-chip" data-prompt="Dodaj iskrzące arpeggio na górze">Iskrzące arp</button>
+      <button type="button" class="prompt-chip" data-action="demo-hum">Zanuć demo → topLine</button>
+      <button type="button" class="prompt-chip" data-prompt="Clean mix">Clean mix</button>
+      <button type="button" class="prompt-chip" data-prompt="Zbuduj całą piosenkę">Build song</button>
+      <button type="button" class="prompt-chip" data-prompt="Sztos!">„Sztos!” (reakcja)</button>
+    </div>
+
+    <form id="prompt-form" class="prompt-form" autocomplete="off">
+      <button id="btn-mic" type="button" class="btn-round" title="Mów komendę (Space)">
+        🎤
+      </button>
+      <button id="btn-hum" type="button" class="btn-round" title="Zanuć melodię (H)">
+        🎵
+      </button>
+      <input
+        id="prompt-input"
+        type="text"
+        placeholder="Powiedz lub wpisz (PL/EN): „dodaj linię basu”, „zmień na organy”, „128 BPM”..."
+        aria-label="Komenda muzyczna"
+      />
+      <button id="btn-send" type="submit" class="btn-primary">Wyślij</button>
+    </form>
+  </footer>
+
+  <!-- Exit Projection Hint -->
+  <button id="projection-exit" type="button" class="projection-exit hidden mono">
+    Tryb projekcji · Esc lub F aby wrócić
+  </button>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
